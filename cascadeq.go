@@ -603,16 +603,16 @@ func (q *Queue) run() {
 		}
 		// tailQ is full: shift into headQ if possible, otherwise flush to disk.
 		if q.files.Len() == 0 && headQ.Len() < maxItems && headQBytes < maxBytes {
-			var deltaBytes int
+			// Update the byte counts as each item moves, so that the shift stops
+			// when headQ reaches its byte limit.
 			for fromTailQ := range tailQ.IterPopFront() {
 				headQ.PushBack(fromTailQ)
-				deltaBytes += len(fromTailQ)
+				headQBytes += len(fromTailQ)
+				tailQBytes -= len(fromTailQ)
 				if headQ.Len() >= maxItems || headQBytes >= maxBytes {
 					break
 				}
 			}
-			headQBytes += deltaBytes
-			tailQBytes -= deltaBytes
 		} else if err := flushTail(); err != nil {
 			return err
 		}

@@ -2153,6 +2153,28 @@ func TestReadAll(t *testing.T) {
 	})
 }
 
+// TestShiftRespectsByteLimit checks that when items shift from the tail queue
+// to the head queue, the shift stops once the head queue reaches its byte
+// limit, and not only its item limit.
+func TestShiftRespectsByteLimit(t *testing.T) {
+	t.Parallel()
+
+	// Each item is 6 bytes, and each half-queue holds 60 bytes.
+	q := makeQueue(t, t.TempDir(), cascadeq.WithMaxMemory(120))
+	wrn := putN(t, 10, 0, q)  // fills the head queue
+	wrn = putN(t, 10, wrn, q) // fills the tail queue
+	rdn := getN(t, 5, 0, q)   // head queue has room for 5 items
+	wrn = putN(t, 1, wrn, q)  // shifts 5 items into the head queue
+
+	stats := q.Stats()
+	if stats.HeadQBytes != 60 || stats.HeadQLen != 10 || stats.TailQLen != 6 {
+		t.Fatalf("expected 10 items (60 bytes) in head queue and 6 in tail queue, got %d items (%d bytes) and %d", stats.HeadQLen, stats.HeadQBytes, stats.TailQLen)
+	}
+	if rdn = getAll(t, rdn, q); rdn != wrn {
+		t.Fatalf("read %d items, wrote %d", rdn, wrn)
+	}
+}
+
 func TestFastWrSlowRdSlowWrFastRd(t *testing.T) {
 	t.Parallel()
 
